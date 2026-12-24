@@ -55,6 +55,14 @@
     wget
   ];
 
+  fonts.packages = with pkgs; [
+    noto-fonts-cjk-sans
+  ];
+
+  fonts.fontconfig.defaultFonts = {
+    sansSerif = [ "Noto Sans" "Noto Sans CJK SC" ];
+    monospace = [ "Hack" "Noto Sans Mono CJK SC" ];
+  };
   nix.settings = {
     experimental-features = [ "nix-command" "flakes" ];
     substituters = [ "https://cache.nixos.org" ];
