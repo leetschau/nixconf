@@ -47,3 +47,19 @@ https_proxy=http://192.168.1.123:7897 http_proxy=http://192.168.1.123:7897 curl 
 - GitHub repositories, raw files, or API content: route through `http://192.168.1.123:7897`
 - patents.google.com: route through `http://192.168.1.123:7897`
 - Any other offshore URL that times out: route through `http://192.168.1.123:7897`
+
+## Conda / Mamba Solvers (Memory Safety)
+
+Background: on 2026-12-28 `micromamba create` (2.9.0) with two `--file` options grew to
+30+ GB of RAM and froze the 32 GB headless server twice (it had no swap at the time).
+
+- Never pass more than one `--file` to `micromamba`. micromamba 2.x accepts multiple files,
+  but its solver can explode in memory on such specs (micromamba 1.x rejects them outright).
+  Pass extra specs inline instead: `micromamba create -f environment.yml ipython`.
+- Never run a solver (`create`, `install`, `update`, `env *`) bare. Put it under a cgroup
+  memory cap so that only the solver is killed if it runs away:
+  `systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 micromamba create ...`
+- Dev shells that ship micromamba should wrap solver subcommands this way (see
+  `micromambaCapped` in `~/docs/gis-manchester-univ/flake.nix`).
+- The host runs earlyoom (prefers killing `.mamba-wrapped` / `micromamba`) plus zram swap,
+  so a runaway solver is now killed instead of hanging the machine — but do not rely on it.
