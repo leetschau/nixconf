@@ -12,6 +12,7 @@ The system configuration (managed by NixOS) and the user environment (managed by
 - **`home-base.nix`**: Contains all shared CLI tools, shell settings (Fish/Git/Neovim), and core utilities.
 - **`home-desktop.nix`**: Imports `home-base.nix` and adds GUI applications (Chrome, Remmina) and desktop-specific configs.
 - **`home-headless.nix`**: Imports `home-base.nix` and serves as a stub for server-specific configurations.
+- **`nvim/`**: The Neovim configuration, split into modules that each add plugins and a piece of `init.lua`. See [`nvim/README.md`](nvim/README.md); it includes a guide to analysing Python code with the LSP, a REPL and the debugger.
 
 ### Benefits
 

@@ -31,6 +31,7 @@
       nvim-nio
       nvim-dap-go
       nvim-dap-python
+      nvim-dap-virtual-text
       
       conform-nvim
       rustaceanvim
@@ -42,6 +43,11 @@
     ];
 
     initLua = ''
+      -- Conjure is for the Lisp family only. Its Python client binds K and gd to its own commands
+      -- (K evaluates help(<word>) in its REPL, which answers NameError), hiding the LSP hover.
+      -- Python's REPL is iron, see below. init.lua runs before the plugins, so this is in time.
+      vim.g["conjure#filetypes"] = { "clojure", "elixir", "fennel", "janet", "javascript", "hy", "julia", "racket", "scheme", "lua", "lisp", "ruby", "rust", "sql", "typescript", "php", "r" }
+
       -- Conform (Formatting)
       _G.format_on_save_enabled = true
       require("conform").setup({
@@ -65,6 +71,10 @@
       local lsp_zero = require("lsp-zero")
       lsp_zero.on_attach(function(_, bufnr)
         lsp_zero.default_keymaps({ buffer = bufnr })
+        -- which-key maps the "g" prefix, so lsp-zero's "is this key taken?" check is true for every
+        -- "g…" key and it silently skips gd, gr, gi, go and gs. Neovim's own defaults cover
+        -- references (grr), type definition (grt), implementation (gri) and symbols (gO), not gd.
+        vim.keymap.set("n", "gd", "<cmd>lua vim.lsp.buf.definition()<cr>", { buffer = bufnr, desc = "Go to definition" })
         vim.keymap.set("n", "<leader>ca", function() vim.lsp.buf.code_action() end, { buffer = bufnr, desc = "Code Action" })
       end)
 
@@ -166,6 +176,19 @@
       require("dap-python").setup(vim.fn.exepath("python"))
       require("dapui").setup()
       local dap = require("dap")
+      -- open the DAP UI with the session and close it when the session ends
+      local dapui = require("dapui")
+      dap.listeners.after.event_initialized["dapui_config"] = function()
+        dapui.open()
+      end
+      dap.listeners.before.event_terminated["dapui_config"] = function()
+        dapui.close()
+      end
+      dap.listeners.before.event_exited["dapui_config"] = function()
+        dapui.close()
+      end
+      -- show the value of every variable at the end of its line while stepping
+      require("nvim-dap-virtual-text").setup()
       dap.adapters.codelldb = {
         type = 'server',
         host = '127.0.0.1',
@@ -216,11 +239,27 @@
           repl_definition = {
             go = { command = { "bash" } },
             lua = { command = { "lua" } },
-            python = { command = { "ipython" } },
+            python = { command = { "ipython" }, block_dividers = { "# %%", "#%%" } },
           },
           repl_open_cmd = require("iron.view").split.vertical.botright("50%"),
         },
       })
+      -- Iron keys; the <leader>r groups are declared in utils.nix. The REPL runs in the working
+      -- directory of Neovim, so open Neovim in the directory the code expects.
+      local iron = require("iron.core")
+      vim.keymap.set("n", "<leader>rr", "<cmd>IronRepl<cr>", { desc = "Start or focus the REPL" })
+      vim.keymap.set("n", "<leader>rR", "<cmd>IronRestart<cr>", { desc = "Restart the REPL" })
+      vim.keymap.set("n", "<leader>rh", "<cmd>IronHide<cr>", { desc = "Hide the REPL window" })
+      vim.keymap.set("n", "<leader>rsi", iron.send_line, { desc = "Send the current line" })
+      vim.keymap.set("n", "<leader>rsu", iron.send_until_cursor, { desc = "Send everything up to the cursor" })
+      vim.keymap.set("n", "<leader>rsp", iron.send_paragraph, { desc = "Send the paragraph" })
+      vim.keymap.set("n", "<leader>rsb", iron.send_code_block, { desc = "Send the code block (# %% cell)" })
+      vim.keymap.set("n", "<leader>rsm", iron.send_motion, { desc = "Send a motion" })
+      vim.keymap.set("n", "<leader>rsf", iron.send_file, { desc = "Send the whole file" })
+      vim.keymap.set("v", "<leader>rs", iron.visual_send, { desc = "Send the selection" })
+      vim.keymap.set("n", "<leader>rmm", iron.mark_motion, { desc = "Mark a motion" })
+      vim.keymap.set("v", "<leader>rmm", iron.mark_visual, { desc = "Mark the selection" })
+      vim.keymap.set("n", "<leader>rme", iron.send_mark, { desc = "Send the last mark" })
     '';
   };
 }
