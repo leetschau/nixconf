@@ -15,6 +15,20 @@
       -- Colorscheme
       vim.cmd([[colorscheme tokyonight-night]])
 
+      -- The debugger marks the line it stopped on with DebugPC, and its sign DapStopped takes its colour
+      -- from SignColumn. tokyonight gives DebugPC the sidebar colour, barely a step from the background.
+      -- The stop line gets the selection colour, the arrow the colour of Debug; set again whenever the
+      -- colourscheme changes.
+      local function dap_highlights()
+        local visual = vim.fn.synIDtrans(vim.fn.hlID("Visual"))
+        local visual_bg = vim.fn.synIDattr(visual, "bg#")
+        vim.api.nvim_set_hl(0, "DebugPC", { bg = visual_bg ~= "" and visual_bg or "#2a3f5f" })
+        vim.api.nvim_set_hl(0, "DapStopped", { link = "Debug" })
+        vim.fn.sign_define("DapStopped", { text = "→", texthl = "DapStopped", linehl = "DebugPC" })
+      end
+      dap_highlights()
+      vim.api.nvim_create_autocmd("ColorScheme", { callback = dap_highlights })
+
       -- Nvim-Tree
       vim.g.loaded_netrw = 1
       vim.g.loaded_netrwPlugin = 1

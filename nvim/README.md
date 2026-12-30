@@ -84,8 +84,9 @@ nvim path/to/file.py
 
 Hover and the other commands come from pyright reading the file and the imported libraries' source.
 Nothing is executed. They show what the source states: the typed signature and docstring of
-`read_file`, and `pop_points: GeoDataFrame` because geopandas says so. They cannot show values, and
-parameters without type hints appear as `Unknown`.
+`read_file`, and `pop_points: GeoDataFrame` because geopandas says so. They cannot show values (those
+are asked of the REPL with `<Space>rsw`, see [REPL: iron](#repl-iron)), and parameters without type
+hints appear as `Unknown`.
 
 | Key | Does |
 |---|---|
@@ -97,12 +98,17 @@ parameters without type hints appear as `Unknown`.
 | `<F2>` | rename symbol |
 | `<F3>` | format the file (in visual mode: the selection); `<Space>cf` formats without saving, `<Space>tf` toggles format on save |
 | `<F4>`, `<Space>ca` | code action |
-| `:LspInfo` | which server is attached to the buffer, and with which root and command |
+| `:checkhealth vim.lsp` | which server is attached to the buffer, with which root, command and settings |
+| `:lsp restart` | restart the server of the buffer; `:lsp stop` stops it, `:lsp enable <name>` starts it again |
 
 `K`, `grr`, `grt`, `gri`, `gO` and the diagnostic keys are Neovim's own defaults. `gd` is set in
 `lsp_zero.on_attach` (`lsp.nix`) because which-key maps the `g` prefix and that makes lsp-zero skip
 all of its `g...` defaults; without it `gd` is Vim's builtin "go to local declaration", not the
 LSP's.
+
+There is no `:LspInfo` here. Neovim 0.12 ships the `:lsp` command, and nvim-lspconfig then defines
+none of the commands its README still lists (`LspInfo`, `LspLog`, `LspStart`, `LspStop`,
+`LspRestart`); their replacements are the two lines above.
 
 ### REPL: iron
 
@@ -120,6 +126,7 @@ keys in `lsp.nix`.
 | `<Space>rsf` | send the whole file |
 | `<Space>rsm` + a motion | send what the motion covers, e.g. `<Space>rsm5j` |
 | `<Space>rs` in visual mode | send the selection |
+| `<Space>rsw` | the value of the name at the cursor, asked of the REPL: shown in the REPL and in a window next to the cursor, which closes when the cursor moves. Inside `a.b.c`, on `a` it asks for `a`, on `b` for `a.b`, on `c` for `a.b.c` |
 | `<Space>rmm` + a motion, or in visual mode | mark a piece of code to send again later |
 | `<Space>rme` | send the last mark |
 
@@ -131,8 +138,11 @@ A way to read a script with it:
 4. In the REPL window use IPython as it is: `obj?`, `%run script.py`, `%run -d script.py`,
    `%debug`, `!chafa out/1.png`.
 
-Two things to know:
+Three things to know:
 
+- **The values are the REPL's.** `<Space>rsw` shows what the REPL holds since the last time the code
+  was sent. After editing a line, send it again (`<Space>rsi`) before asking; a name the REPL has
+  not seen yet answers `NameError`.
 - **The REPL keeps the modules it has imported.** After editing an imported file, a rerun keeps
   using the old module. Run `%load_ext autoreload` and `%autoreload 2` in the REPL before editing
   again, or `import importlib, name; importlib.reload(name)`.
@@ -160,10 +170,18 @@ What to expect:
   where it is defined (`nvim-dap-virtual-text`; options such as `commented` or `all_references` go
   into its `setup()` in `lsp.nix`).
 - The variables in the "Scopes" window carry their runtime type.
+- The line the program stopped on is highlighted with the selection colour, with an orange `→` in
+  the sign column (`DebugPC` and `DapStopped`, defined in `ui.nix`: nvim-dap's own defaults are
+  nearly invisible on tokyonight). After each step Neovim's cursor is on that line, and the focus
+  returns to the code window even if it was in a debugger window.
 - Each session is a new process: nothing persists from the previous run, and imported files are
   always the current ones.
 - Processes started by the program are not followed. To debug a function that runs in a pool,
   call it directly: set a breakpoint inside it and run a one-line script that calls it.
+- The "console" window is the terminal in which debugpy starts the program, in Neovim's own
+  environment: its `print()` output is there, and the program is run with the command named by
+  `pythonPath` in the `file` configuration. `lsp.nix` sets it to the same command that starts the
+  adapter (`vim.fn.exepath("python")`), so that the program runs where the adapter runs.
 
 ### Four ways to run and inspect Python code
 
@@ -173,12 +191,14 @@ What to expect:
 | Type in it directly | yes | no | yes | in its REPL, while stopped |
 | Completion menu, history, `%debug` prompts | yes | no (`--simple-prompt`) | yes | no |
 | Send "up to the cursor" from the code | yes | no (whole forms) | by hand | n/a |
+| Value of the name at the cursor, from the code | yes, `<Space>rsw` | `K` asks its own interpreter, which has not run the code | by hand | inline, while stopped |
 
 When to use which:
 
 | Situation | Use |
 |---|---|
 | Reading code: run it, then inspect objects with `?`, `%run`, helper functions | iron |
+| The value of a variable at the cursor, without leaving the code | iron: `<Space>rsw`; the debugger shows them inline while stopped |
 | Understanding an algorithm step by step, seeing every variable after each step | the debugger |
 | Following calls into functions, the call stack, conditional breakpoints | the debugger |
 | A program raised: see the frame and locals where it happened | iron or a terminal: `%debug`, or start with `--pdb` |
@@ -206,10 +226,18 @@ defined` until that name has been evaluated, and hides the LSP's hover.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `K` shows `NameError: name '...' is not defined` | Conjure took `K` for Python | `"python"` must not be in `vim.g["conjure#filetypes"]` (`lsp.nix`); `:lua print(vim.inspect(vim.g["conjure#filetypes"]))` |
-| `K` shows no signature, imports are underlined | the language server is not attached, or cannot find the Python | `:LspInfo`; start Neovim inside the project's environment |
+| `K` shows no signature, imports are underlined | the language server is not attached, or cannot find the Python | `:checkhealth vim.lsp`; start Neovim inside the project's environment |
+| `E492: Not an editor command: LspInfo` | that command is not defined on Neovim 0.12 | `:checkhealth vim.lsp`; see the note under the LSP keys |
 | `gd` does something odd | it is Vim's builtin `gd` | the explicit mapping from `lsp_zero.on_attach` is missing |
 | `<Space>dc` fails with "command ... of adapter exited" | Neovim's `python` has no debugpy, or is the wrong interpreter | start Neovim inside the project's environment |
+| "Debug adapter didn't respond", and the session starts anyway | the adapter took more than 4 s to answer | harmless; the line below is the real failure |
+| `<Space>dc` shows "Debug adapter didn't respond", then "Error on launch: Timed out waiting for launcher to connect"; the breakpoint is never hit | debugpy started the program in Neovim's terminal with the interpreter's own path, which it reports from where the adapter runs. That path cannot run in Neovim's terminal when `python` is a launcher script for a sandboxed interpreter | `pythonPath` in the `file` configuration must be the command that starts the adapter (`vim.fn.exepath("python")`, `lsp.nix`); `:lua print(vim.inspect(require("dap").configurations.python[1].pythonPath))` |
 | The REPL cannot import the project's modules | the REPL has the wrong interpreter or working directory | same, and `:pwd` before `<Space>rr` |
 | A rerun uses old code after editing an imported file | imported modules are cached | `%autoreload 2` in the REPL |
+| `<Space>rsw` says "No REPL yet" | no REPL is running for this file type | `<Space>rr`, send the code (`<Space>rsu`), then `<Space>rsw` |
+| `<Space>rsw` shows `NameError: name '...' is not defined` | the REPL has not run the line that defines the name, or was restarted | put the cursor below that line and press `<Space>rsu` |
+| `<Space>rsw` shows an old value | the line that changes it has not been sent since the edit | send it (`<Space>rsi`), then ask again |
+| `<Space>rsw` shows no window | the REPL is busy, or waiting at a `...:` prompt; the answer, if any, is in the REPL window | `<Space>rr` to look at it, `Ctrl-C` there |
+| Stepped, but the stop line is hard to find | nvim-dap marks it with `DebugPC` and the sign `DapStopped`; with tokyonight's own `DebugPC` the line is one step from the background | `dap_highlights` in `ui.nix` must have run: `:hi DebugPC` shows the `Visual` background, `:hi DapStopped` the `Debug` colour; the sign column must be visible (`signcolumn`) |
 | A message "command ... of adapter `python` exited with 1" when a session ends | printed when the program is terminated at the end of a session; the session itself completed | harmless |
 | An error half way through `init.lua` | a plugin is missing or a typo | check with [Trying a change before switching](#trying-a-change-before-switching) |
